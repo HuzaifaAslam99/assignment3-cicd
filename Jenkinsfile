@@ -100,7 +100,7 @@ pipeline {
                 )
             """
             archiveArtifacts artifacts: 'lint-report.txt,reports/**', allowEmptyArchive: true
-            junit testResults: 'reports\\report.xml', allowEmptyFiles: true
+            junit testResults: 'reports\\report.xml', allowEmptyResults: true
             bat """
                 docker rm -f %APP_CONTAINER% %DB_CONTAINER% 1>nul 2>&1 || exit /b 0
             """

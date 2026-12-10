@@ -6,7 +6,8 @@ from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
 
-APP_URL = os.getenv("APP_URL", "http://localhost:5000")
+# APP_URL = os.getenv("APP_URL", "http://localhost:5000")
+APP_URL = os.getenv("APP_URL", "http://127.0.0.1:5000")
 
 
 @pytest.fixture

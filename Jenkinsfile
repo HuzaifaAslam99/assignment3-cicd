@@ -64,7 +64,11 @@ pipeline {
                     if exist "Dockerfile" (
                       docker build -t %APP_CONTAINER%:latest .
                       docker run -d --name %APP_CONTAINER% --network %DOCKER_NET% -p 5000:5000 %APP_CONTAINER%:latest
+                      ping -n 6 127.0.0.1 >nul
+                      docker ps -a
+                      docker logs %APP_CONTAINER%
                     )
+                    set "APP_URL=http://127.0.0.1:5000"
                     pytest --junitxml="%REPORTS_DIR%\\report.xml"
                 """
             }

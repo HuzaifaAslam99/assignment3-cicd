@@ -51,22 +51,32 @@ pipeline {
                       -e MYSQL_DATABASE=%MYSQL_DB% ^
                       -e MYSQL_USER=%MYSQL_USER% ^
                       -e MYSQL_PASSWORD=%MYSQL_PW% ^
+                      --health-cmd="mysqladmin ping -h localhost -uroot -p%MYSQL_ROOT_PW% --silent" ^
+                      --health-interval=3s ^
+                      --health-timeout=5s ^
+                      --health-retries=20 ^
                       mysql:8.0
 
-                    echo Waiting for MySQL container to accept connections...
+                    echo Waiting for MySQL container to become healthy...
                     set /a retries=0
                     :wait_db
-                    docker exec -i %DB_CONTAINER% mysqladmin ping -h "localhost" -uroot -p%MYSQL_ROOT_PW% --silent 1>nul 2>&1
-                    if errorlevel 1 (
+                    for /f "delims=" %%H in ('docker inspect --format="{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}" %DB_CONTAINER% 2^>nul') do set "DB_STATUS=%%H"
+                    if /I "%DB_STATUS%"=="healthy" goto db_ready
+                    if /I "%DB_STATUS%"=="running" (
                       set /a retries+=1
                       if %retries% GEQ 45 (
-                        echo ERROR: MySQL container did not become ready in time.
+                        echo ERROR: MySQL container did not become healthy in time.
                         docker logs %DB_CONTAINER%
                         exit /b 1
                       )
                       timeout /t 2 /nobreak 1>nul
                       goto wait_db
                     )
+                    echo ERROR: MySQL container is not running (status: %DB_STATUS%).
+                    docker logs %DB_CONTAINER%
+                    exit /b 1
+
+                    :db_ready
                     echo MySQL is ready.
                 """
             }

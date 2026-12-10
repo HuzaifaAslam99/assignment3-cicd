@@ -8,8 +8,8 @@ pipeline {
         DB_CONTAINER    = "assignment3-db"
         APP_CONTAINER   = "assignment3-app"
         APP_PORT        = "5000"
-        REPORT_DIR      = "${WORKSPACE}/reports"
-        REPORT_FILE     = "${WORKSPACE}/reports/report.xml"
+        REPORT_DIR      = "${WORKSPACE}\\reports"
+        REPORT_FILE     = "${WORKSPACE}\\reports\\report.xml"
         NOTIFY_EMAIL    = "your-email@example.com"
     }
 
@@ -21,10 +21,10 @@ pipeline {
         stage('Code Linting') {
             steps {
                 checkout scm
-                sh '''
-                    mkdir -p "${REPORT_DIR}"
-                    python3 -m pip install --user --break-system-packages flake8 || true
-                    flake8 app/ tests/ --max-line-length=120 --tee --output-file="${WORKSPACE}/lint-report.txt"
+                bat '''
+                    if not exist "%REPORT_DIR%" mkdir "%REPORT_DIR%"
+                    python -m pip install --quiet flake8
+                    flake8 app tests --max-line-length=120 --tee --output-file="%WORKSPACE%\\lint-report.txt"
                 '''
             }
             post {
@@ -36,62 +36,64 @@ pipeline {
 
         stage('Code Build') {
             steps {
-                sh '''
-                    python3 -m py_compile app/app.py
-                    python3 -m pip install --break-system-packages -r app/requirements.txt
+                bat '''
+                    python -m py_compile app\\app.py
+                    python -m pip install --quiet -r app\\requirements.txt
                 '''
             }
         }
 
         stage('Containerized Deployment') {
             steps {
-                sh '''
-                    docker network inspect ${DOCKER_NETWORK} >/dev/null 2>&1 || docker network create ${DOCKER_NETWORK}
+                bat '''
+                    docker network inspect %DOCKER_NETWORK% >nul 2>&1 || docker network create %DOCKER_NETWORK%
+                    docker rm -f %APP_CONTAINER% %DB_CONTAINER% >nul 2>&1 || exit /b 0
 
-                    docker rm -f ${APP_CONTAINER} ${DB_CONTAINER} >/dev/null 2>&1 || true
-
-                    docker run -d \
-                        --name ${DB_CONTAINER} \
-                        --network ${DOCKER_NETWORK} \
-                        -e MYSQL_ROOT_PASSWORD=rootpass \
-                        -e MYSQL_DATABASE=appdb \
-                        -e MYSQL_USER=appuser \
-                        -e MYSQL_PASSWORD=apppass \
+                    docker run -d ^
+                        --name %DB_CONTAINER% ^
+                        --network %DOCKER_NETWORK% ^
+                        -e MYSQL_ROOT_PASSWORD=rootpass ^
+                        -e MYSQL_DATABASE=appdb ^
+                        -e MYSQL_USER=appuser ^
+                        -e MYSQL_PASSWORD=apppass ^
                         mysql:8.0
 
-                    echo "Waiting for MySQL container to accept connections..."
-                    until docker exec ${DB_CONTAINER} mysqladmin ping -h "localhost" -uroot -prootpass --silent; do
-                        sleep 2
-                    done
+                    echo Waiting for MySQL container to accept connections...
+                    :wait_db
+                    docker exec %DB_CONTAINER% mysqladmin ping -h "localhost" -uroot -prootpass --silent >nul 2>&1
+                    if errorlevel 1 (
+                        timeout /t 2 /nobreak >nul
+                        goto wait_db
+                    )
 
-                    docker build -t ${APP_IMAGE} ./app
+                    docker build -t %APP_IMAGE% .\\app
 
-                    docker run -d \
-                        --name ${APP_CONTAINER} \
-                        --network ${DOCKER_NETWORK} \
-                        -p ${APP_PORT}:5000 \
-                        -e DB_HOST=${DB_CONTAINER} \
-                        -e DB_NAME=appdb \
-                        -e DB_USER=appuser \
-                        -e DB_PASSWORD=apppass \
-                        ${APP_IMAGE}
+                    docker run -d ^
+                        --name %APP_CONTAINER% ^
+                        --network %DOCKER_NETWORK% ^
+                        -p %APP_PORT%:5000 ^
+                        -e DB_HOST=%DB_CONTAINER% ^
+                        -e DB_NAME=appdb ^
+                        -e DB_USER=appuser ^
+                        -e DB_PASSWORD=apppass ^
+                        %APP_IMAGE%
 
-                    sleep 3
-                    curl -sf http://localhost:${APP_PORT}/health
+                    timeout /t 3 /nobreak >nul
+                    curl -sf http://localhost:%APP_PORT%/health
                 '''
             }
         }
 
         stage('Containerized Selenium Testing') {
             steps {
-                sh '''
-                    docker build -t ${TEST_IMAGE} ./tests
+                bat '''
+                    docker build -t %TEST_IMAGE% .\\tests
 
-                    docker run --rm \
-                        --network ${DOCKER_NETWORK} \
-                        -e APP_URL="http://${APP_CONTAINER}:5000" \
-                        -v "${REPORT_DIR}:/reports" \
-                        ${TEST_IMAGE}
+                    docker run --rm ^
+                        --network %DOCKER_NETWORK% ^
+                        -e APP_URL="http://%APP_CONTAINER%:5000" ^
+                        -v "%REPORT_DIR%:/reports" ^
+                        %TEST_IMAGE%
                 '''
             }
         }
@@ -99,17 +101,17 @@ pipeline {
 
     post {
         always {
-            sh '''
-                if [ ! -f "${REPORT_FILE}" ]; then
-                    cat <<'EOF' > "${REPORT_FILE}"
-<?xml version="1.0" encoding="utf-8"?>
-<testsuite name="selenium" tests="1" failures="0" errors="1" time="0">
-  <testcase classname="pipeline" name="selenium_execution">
-    <error message="Selenium report was not generated prior to failure"/>
-  </testcase>
-</testsuite>
-EOF
-                fi
+            bat '''
+                if not exist "%REPORT_FILE%" (
+                    (
+                      echo ^<?xml version="1.0" encoding="utf-8"?^>
+                      echo ^<testsuite name="selenium" tests="1" failures="0" errors="1" time="0"^>
+                      echo   ^<testcase classname="pipeline" name="selenium_execution"^>
+                      echo     ^<error message="Selenium report was not generated prior to failure"/^>
+                      echo   ^</testcase^>
+                      echo ^</testsuite^>
+                    ) > "%REPORT_FILE%"
+                )
             '''
             archiveArtifacts artifacts: 'reports/report.xml', fingerprint: true
 
@@ -130,7 +132,7 @@ EOF
             )
         }
         cleanup {
-            sh "docker rm -f ${APP_CONTAINER} ${DB_CONTAINER} >/dev/null 2>&1 || true"
+            bat 'docker rm -f %APP_CONTAINER% %DB_CONTAINER% >nul 2>&1 || exit /b 0'
         }
     }
 }

@@ -1,2 +1,2 @@
-pytest==8.3.3
-selenium==4.26.1
+flask==3.0.3
+mysql-connector-python==9.1.0

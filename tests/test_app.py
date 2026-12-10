@@ -1,4 +1,5 @@
 import os
+import sys
 import pytest
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
@@ -14,9 +15,18 @@ def driver():
     options.add_argument("--headless=new")
     options.add_argument("--no-sandbox")
     options.add_argument("--disable-dev-shm-usage")
-    options.binary_location = "/usr/bin/chromium"
-    service = Service("/usr/bin/chromedriver")
-    drv = webdriver.Chrome(service=service, options=options)
+
+    if (
+        sys.platform.startswith("linux")
+        and os.path.exists("/usr/bin/chromium")
+        and os.path.exists("/usr/bin/chromedriver")
+    ):
+        options.binary_location = "/usr/bin/chromium"
+        service = Service("/usr/bin/chromedriver")
+        drv = webdriver.Chrome(service=service, options=options)
+    else:
+        drv = webdriver.Chrome(options=options)
+
     yield drv
     drv.quit()
 

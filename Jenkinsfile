@@ -53,7 +53,7 @@ pipeline {
                       -e MYSQL_PASSWORD=%MYSQL_PW% ^
                       mysql:8.0
 
-                    timeout /t 15 /nobreak 1>nul
+                    ping -n 16 127.0.0.1 >nul
                 """
             }
         }

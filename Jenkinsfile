@@ -61,9 +61,14 @@ pipeline {
         stage('Containerized Selenium Testing') {
             steps {
                 bat """
-                    if exist "Dockerfile" (
-                      docker build -t %APP_CONTAINER%:latest .
-                      docker run -d --name %APP_CONTAINER% --network %DOCKER_NET% -p 5000:5000 %APP_CONTAINER%:latest
+                    if exist "app\\Dockerfile" (
+                      docker build -t %APP_CONTAINER%:latest -f app\\Dockerfile app
+                      docker run -d --name %APP_CONTAINER% --network %DOCKER_NET% -p 5000:5000 ^
+                        -e DB_HOST=%DB_CONTAINER% ^
+                        -e DB_NAME=%MYSQL_DB% ^
+                        -e DB_USER=%MYSQL_USER% ^
+                        -e DB_PASSWORD=%MYSQL_PW% ^
+                        %APP_CONTAINER%:latest
                       ping -n 6 127.0.0.1 >nul
                       docker ps -a
                       docker logs %APP_CONTAINER%
